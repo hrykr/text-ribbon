@@ -1,7 +1,8 @@
 const messages = {
   en: {
+    openSourceLicense: 'Open source (MIT)', repository: 'GitHub repository',
     file: 'File', opened: 'Opened file', open: 'Open TXT or PDF', change: 'Change file',
-    drop: 'You can also drop a file on this page.', playback: 'Playback', settings: 'Playback settings',
+    drop: 'Drop a PDF or TXT file here to read it in a scrolling ribbon at your own pace.', playback: 'Playback', settings: 'Playback settings',
     play: 'Play', pause: 'Pause', replay: 'Replay', target: 'Target time (min)', speed: 'Speed',
     dynamic: 'Dynamic speed', count: 'Words in view (approx.)',
     dynamicTip: 'Slows down at commas, periods, paragraph breaks, and numbers. Between slowdowns, the ribbon speeds up to meet your target time.',
@@ -15,8 +16,9 @@ const messages = {
     word: { one: 'word', other: 'words' }, character: { one: 'character', other: 'characters' }
   },
   uk: {
+    openSourceLicense: 'Відкритий код (MIT)', repository: 'Репозиторій на GitHub',
     file: 'Файл', opened: 'Відкритий файл', open: 'Відкрити TXT або PDF', change: 'Змінити файл',
-    drop: 'Також можна перетягнути файл на цю сторінку.', playback: 'Відтворення', settings: 'Налаштування відтворення',
+    drop: 'Перетягніть сюди файл PDF або TXT, щоб читати його в рухомій стрічці у власному темпі.', playback: 'Відтворення', settings: 'Налаштування відтворення',
     play: 'Почати', pause: 'Пауза', replay: 'З початку', target: 'Час читання (хв)', speed: 'Швидкість',
     dynamic: 'Динамічна швидкість', count: 'Слів у стрічці (приблизно)',
     dynamicTip: 'Стрічка сповільнюється на комах, крапках, межах абзаців і числах. Між ними вона прискорюється, щоб завершити читання у заданий час.',

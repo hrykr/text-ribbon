@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://text-ribbon-hrkr.vercel.app/sitemap.xml
