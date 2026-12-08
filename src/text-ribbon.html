@@ -1,45 +1,51 @@
 <main>
-  <h1>Text Ribbon</h1>
-  <section aria-label="File">
+  <div class="brand-row"><h1 lang="en"><img src="./text-ribbon-logo.png" alt="" width="48" height="48">Text Ribbon</h1></div>
+  <section class="file-block" data-label="file">
     <input hidden type="file" id="file" accept=".txt,.pdf">
+    <h2 class="file-heading" data-i18n="opened"></h2>
     <p id="filename" hidden></p>
     <button id="choose">Open TXT or PDF</button>
     <p id="message" role="status"></p>
   </section>
-  <p id="hint">You can also drop a file on this page.</p>
+  <p id="hint" data-i18n="drop"></p>
   <div id="reading-controls" hidden>
-    <section aria-label="Playback">
+    <section data-label="playback">
       <button id="play">Play</button>
     </section>
-    <section class="controls" aria-label="Playback settings">
-      <label>
-        Target time (minutes)
+    <section class="controls" data-label="settings">
+      <h2 data-i18n="settings"></h2>
+      <label class="field">
+        <span data-i18n="target"></span>
         <input id="minutes" type="number" step="any" min="0.000001" value="5">
       </label>
-      <label>
-        Speed <output id="rate"></output>
-        <input id="speed" type="range" min="0" max="1000">
+      <div class="speed-field">
+        <div class="field" id="speed-row">
+          <label for="speed" data-i18n="speed"></label>
+          <span class="speed-values"><output id="rate" for="speed"></output><output id="dynamic-rate" hidden></output></span>
+        </div>
+        <input id="speed" type="range" min="0" max="1000" aria-describedby="rate">
+      </div>
+      <label class="dynamic-speed" data-tip="dynamicTip">
+        <span data-i18n="dynamic"></span> <input id="dynamic" type="checkbox">
       </label>
-      <label class="dynamic-speed" title="Slows slightly at commas, more at periods, and most at paragraph breaks. It also gives you extra time to read numbers. Between slowdowns, the text moves faster to meet your target time.">
-        <input id="dynamic" type="checkbox"> Dynamic Speed
-      </label>
-      <label>
-        Words in view (approx.)
+      <label class="field">
+        <span data-i18n="count"></span>
         <input id="count" type="number" min="1" max="100" value="5">
       </label>
     </section>
-    <p>← Rewind · → Advance · Hold to skim · Space to play or pause · ¶ New paragraph</p>
+    <p class="tips"><kbd data-i18n="space"></kbd> <span data-i18n="toggle"></span><br><kbd>←</kbd> <span data-i18n="back"></span> · <kbd>→</kbd> <span data-i18n="forward"></span> · <span data-i18n="hold"></span></p>
   </div>
 </main>
-<section id="document-panel" aria-label="Document" hidden>
-  <article id="document-view" aria-label="Full document" tabindex="0"></article>
-  <footer id="document-stats" aria-label="Document statistics"></footer>
+<section id="document-panel" data-label="document" hidden>
+  <h2 class="document-label" data-i18n="view"></h2>
+  <article id="document-view" data-label="full" tabindex="0"></article>
+  <footer id="document-stats" data-label="stats"></footer>
 </section>
 <header id="player" hidden>
   <div id="ribbon"><span id="track"></span></div>
   <div class="timeline">
     <span id="elapsed">0:00</span>
-    <input id="timeline" type="range" min="0" max="100" step="0.01" value="0" aria-label="Reading progress">
+    <input id="timeline" type="range" min="0" max="100" step="0.01" value="0" data-label="progress">
     <span id="remaining"></span>
   </div>
 </header>

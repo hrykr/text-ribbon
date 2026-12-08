@@ -1,4 +1,7 @@
+import { formatCount } from './i18n.js';
+
 let words = [];
+let characters = 0;
 let firstActive = 0;
 let lastActive = -1;
 
@@ -27,13 +30,15 @@ export function showDocument(parts) {
     previousKind = kind;
   }
   view.replaceChildren(fragment);
-  const characters = parts.reduce((sum, part) => sum + Array.from(part.text).length, parts.length - 1);
-  const counts = [[words.length, 'word'], [characters, 'character']];
-  document.getElementById('document-stats').textContent = counts
-    .map(([count, unit]) => count.toLocaleString() + ' ' + unit + (count === 1 ? '' : 's'))
-    .join(' · ');
+  characters = parts.reduce((sum, part) => sum + Array.from(part.text).length, parts.length - 1);
+  renderStats();
   document.getElementById('document-panel').hidden = false;
   view.scrollTop = 0;
+}
+
+export function renderStats() {
+  document.getElementById('document-stats').textContent =
+    formatCount(words.length, 'word') + ' · ' + formatCount(characters, 'character');
 }
 
 export function highlightPassage(first, middle, last) {

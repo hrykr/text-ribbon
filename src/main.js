@@ -1,6 +1,7 @@
 import './style.css';
 import textRibbonHtml from './text-ribbon.html?raw';
-import { showDocument, highlightPassage } from './document-view.js';
+import { showDocument, highlightPassage, renderStats } from './document-view.js';
+import { applyLanguage, formatSpeed, t } from './i18n.js';
 
 document.getElementById('app').innerHTML = textRibbonHtml;
 
@@ -12,6 +13,39 @@ const total=()=>offsets.length-1;
 let seek=null;
 const trackWidth=()=>offsets.at(-1)||0;
 let ribbonWidth = 0;
+let statusKey = '';
+
+function showStatus(key) {
+  statusKey = key;
+  el('message').textContent = key ? t(key) : '';
+}
+
+function renderPlayButton() {
+  const finished = total() > 0 && cursor >= trackWidth() && !seek;
+  el('play').textContent = t(playing ? 'pause' : finished ? 'replay' : 'play');
+}
+
+function renderSpeed() {
+  if (!pacePlan) return;
+  const rate = el('rate');
+  const dynamic = el('dynamic').checked;
+  rate.hidden = dynamic;
+  const average = formatSpeed(wpm);
+  rate.value = average + ' ' + t('unit');
+  rate.title = dynamic ? t('average') + ': ' + rate.value : rate.value;
+  rate.setAttribute('aria-label', rate.title);
+  const summary = el('dynamic-rate');
+  summary.hidden = !dynamic;
+  if (dynamic) {
+    const minimum = pacePlan.cruiseWpm / Math.max(...pacePlan.weights);
+    const maximum = pacePlan.cruiseWpm / Math.min(...pacePlan.weights);
+    summary.textContent = formatSpeed(wpm) + ' ' + t('avgShort') + ', ' +
+      formatSpeed(minimum) + '/' + formatSpeed(maximum) + ' ' + t('minMax') + ' ' + t('unit');
+    summary.title = t('average') + ': ' + rate.value + ' · ' +
+      t('cruise') + ': ' + formatSpeed(pacePlan.cruiseWpm) + ' ' + t('unit');
+    summary.setAttribute('aria-label', summary.title);
+  }
+}
 
 function wordAt(pixel) {
   let low = 0, high = total() - 1;
@@ -40,8 +74,8 @@ function followPlayback() {
 }
 
 function sizeWindow(){
- const average=trackWidth()/total();
- ribbon.style.width=Math.min(trackWidth(),average*Number(el('count').value))+'px';
+ // Allow five characters and a space per requested word, independent of the file.
+ ribbon.style.width = 6 * el('count').valueAsNumber + 'ch';
 }
 function paint(phase){
  track.style.transform='translate3d('+(-cursor)+'px,0,0)';
@@ -51,7 +85,7 @@ function paint(phase){
 function pause(){
  freezePlayback();
  playing=false;seek=null;cancelAnimationFrame(frame);
- el('play').textContent=cursor>=trackWidth()?'Replay':'Play';
+ renderPlayButton();
 }
 
 let separators=[], motion=null, pacePlan=null;
@@ -150,11 +184,7 @@ function refreshPlayback(){
    duration: pacePlan.duration, fill: 'both'
  }), document.timeline);
  updateTimeline(phaseAtCursor(pacePlan));
- const average=Number(wpm.toPrecision(4));
- const cruise=Number(pacePlan.cruiseWpm.toPrecision(4));
- el('rate').textContent=el('dynamic').checked
-   ? average+' words/min average · '+cruise+' cruising'
-   : average+' words/min';
+ renderSpeed();
  if(resume)startPlayback();
 }
 
@@ -174,7 +204,7 @@ function updateTimeline(phase) {
   const elapsedLabel = el('elapsed'), remainingLabel = el('remaining');
   if (elapsedLabel.textContent !== elapsed) elapsedLabel.textContent = elapsed;
   if (remainingLabel.textContent !== remaining) remainingLabel.textContent = remaining;
-  const description = elapsed + ' elapsed, ' + remaining;
+ const description = t('elapsed') + ' ' + elapsed + ', ' + t('remaining') + ' ' + remaining.slice(1);
   if (timeline.getAttribute('aria-valuetext') !== description) timeline.setAttribute('aria-valuetext', description);
 }
 
@@ -190,11 +220,9 @@ function seekTimeline(fraction) {
   paint(phase);
   if (resume) {
     playing = true;
-    el('play').textContent = 'Pause';
     startPlayback(phase);
-  } else {
-    el('play').textContent = phase === 1 ? 'Replay' : 'Play';
   }
+  renderPlayButton();
 }
 
 let resumeAfterDrag = false;
@@ -229,7 +257,7 @@ function tick(now){
  if(seek){
    const t=Math.max(0,Math.min(1,(now-seek.start)/150));
    const eased=1-(1-t)**3;
-   cursor=seek.from+(offsets[seek.word]-seek.from)*eased;
+   cursor=t===1?seek.to:seek.from+(seek.to-seek.from)*eased;
    if(t===1)seek=null;
  }
  paint();
@@ -239,18 +267,26 @@ function tick(now){
 
 function skip(direction){
  freezePlayback();
- const origin=seek?.word??(cursor>=trackWidth()?total():wordAt(cursor));
- const word=Math.max(0,Math.min(total()-1,origin+direction*Number(el('count').value)));
- if(seek?.word===word)return;
- seek={from:cursor,word,start:performance.now()};
+ const origin = seek?.to ?? cursor;
+ const first = wordAt(origin);
+ const last = wordAt(origin + ribbonWidth - 0.01);
+ // Carry the boundary word into the new passage, using the actual visible width.
+ let target = direction > 0 ? offsets[last] : offsets[first + 1] - ribbonWidth;
+ if ((target - origin) * direction <= 0) {
+   // A word wider than the window needs more than one step to read.
+   target = origin + direction * Math.max(1, ribbonWidth - 1);
+ }
+ const to = Math.max(0, Math.min(trackWidth(), target));
+ if(seek?.to===to)return;
+ seek={from:cursor,to,start:performance.now()};
  cancelAnimationFrame(frame);frame=requestAnimationFrame(tick);
- if(!playing)el('play').textContent='Play';
+ renderPlayButton();
 }
 function toggle(){
  if(playing){pause();return;}
  if(cursor>=trackWidth()&&!seek)cursor=0;
  cancelAnimationFrame(frame);
- playing=true;previous=performance.now();el('play').textContent='Pause';if(seek)frame=requestAnimationFrame(tick);else startPlayback();
+ playing=true;previous=performance.now();renderPlayButton();if(seek)frame=requestAnimationFrame(tick);else startPlayback();
 }
 
 function syncSpeed(fromSlider){
@@ -274,7 +310,7 @@ el('minutes').onchange=()=>{if(!(Number(el('minutes').value)>0))el('minutes').va
 el('count').onchange=()=>{el('count').value=Math.max(1,Math.min(100,Math.floor(+el('count').value)||1));sizeWindow();refreshPlayback();};
 el('play').onclick=toggle;
 document.addEventListener('keydown',e=>{
- if(el('player').hidden||e.ctrlKey||e.metaKey||e.altKey||e.target.matches('input'))return;
+ if(el('player').hidden||e.ctrlKey||e.metaKey||e.altKey||e.target.matches('input,select'))return;
  if(e.code==='Space'&&!e.target.matches('button')){e.preventDefault();if(!e.repeat)toggle();}
  if(['ArrowLeft','ArrowRight'].includes(e.key)){
    e.preventDefault();skip(e.key==='ArrowLeft'?-1:1);
@@ -325,7 +361,7 @@ function textParts(content){
  return parts;
 }
 async function openFile(file){
- const id=++request;pause();el('message').textContent='Opening document…';
+ const id=++request;pause();showStatus('opening');
  try{
    let parts;
    if(/\.pdf$/i.test(file.name)){
@@ -333,11 +369,11 @@ async function openFile(file){
      parts = await extractPdf(file);
    }
    else if(/\.txt$/i.test(file.name))parts=textParts(await file.text());
-   else throw Error('Choose a TXT or PDF file.');
+   else { showStatus('unsupported'); return; }
    if(id!==request)return;
    const lines = parts.map(part => ({ ...part, text: part.text.trim().replace(/\s+/gu, ' ') }))
      .filter(part => part.text.length);
-   if(!lines.length)throw Error('No readable text found. For scans, choose a PDF with selectable text.');
+   if(!lines.length){showStatus('empty');return;}
    const fragment=document.createDocumentFragment();
    for(const part of lines){
      const span=document.createElement('span');span.className=part.kind;if(part.paragraph)span.classList.add('paragraph');span.textContent=part.text+' ';fragment.append(span);
@@ -350,13 +386,28 @@ async function openFile(file){
    document.body.classList.add('reading');
    el('filename').textContent=file.name;
    el('filename').hidden=false;
-   el('choose').textContent='Change file';
+   el('choose').textContent=t('change');
    cursor=0;
    if (!(el('minutes').valueAsNumber > 0)) el('minutes').value = el('minutes').defaultValue;
-   measure();sizeWindow();syncSpeed(false);paint();pause();el('message').textContent='';el('play').focus();
- }catch(error){if(id===request)el('message').textContent=error.message;}
+   measure();sizeWindow();syncSpeed(false);paint();pause();showStatus('');el('play').focus();
+ }catch(error){if(id===request)showStatus(error.name==='PasswordException'?'password':'failed');}
 }
 el('choose').onclick=()=>el('file').click();
 el('file').onchange=()=>{const file=el('file').files[0];el('file').value='';if(file)openFile(file);};
 document.ondragover=e=>e.preventDefault();
 document.ondrop=e=>{e.preventDefault();if(e.dataTransfer.files.length)openFile(e.dataTransfer.files[0]);};
+
+function renderLanguage(choice) {
+  applyLanguage(choice);
+  el('choose').textContent = t(total() > 0 ? 'change' : 'open');
+  showStatus(statusKey);
+  renderPlayButton();
+  renderSpeed();
+  if (pacePlan) {
+    renderStats();
+    updateTimeline(motion ? motion.currentTime / pacePlan.duration : phaseAtCursor(pacePlan));
+  }
+}
+
+el('language').onchange = event => renderLanguage(event.target.value);
+renderLanguage();

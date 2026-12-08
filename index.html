@@ -3,10 +3,20 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/png" href="%BASE_URL%text-ribbon-logo.png" />
     <title>Text Ribbon</title>
   </head>
   <body>
     <div id="app"></div>
+    <footer class="site-footer">
+      <span lang="en">Text Ribbon</span>
+      <label><span data-i18n="language">Language</span>
+        <select id="language">
+          <option value="en" lang="en">English</option>
+          <option value="uk" lang="uk">Українська</option>
+        </select>
+      </label>
+    </footer>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>
