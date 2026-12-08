@@ -1,0 +1,33 @@
+<main>
+  <input hidden type="file" id="file" accept=".txt,.pdf">
+  <button id="choose">Open TXT or PDF</button>
+  <p id="hint">You can also drop a file on this page.</p>
+  <section id="reader" hidden>
+    <p id="filename"></p>
+    <div class="controls">
+      <button id="play">Play</button>
+      <label>
+        Target time (minutes)
+        <input id="minutes" type="number" step="any" min="0.000001" value="5">
+      </label>
+      <label>
+        Speed <output id="rate"></output>
+        <input id="speed" type="range" min="0" max="1000">
+      </label>
+      <label class="dynamic-speed" title="Slows slightly at commas, more at periods, and most at paragraph breaks. It also gives you extra time to read numbers. Between slowdowns, the text moves faster to meet your target time.">
+        <input id="dynamic" type="checkbox"> Dynamic Speed
+      </label>
+      <label>
+        Words in view (approx.)
+        <input id="count" type="number" min="1" max="100" value="5">
+      </label>
+      <label>
+        Ticker position
+        <select id="position"></select>
+      </label>
+    </div>
+    <p>← Rewind · → Advance · Hold to skim · Space to play or pause · ¶ New paragraph</p>
+  </section>
+  <p id="message" role="status"></p>
+</main>
+<div id="ticker" hidden><span id="track"></span></div>
