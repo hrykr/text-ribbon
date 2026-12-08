@@ -10,6 +10,7 @@ const track=el('track'), ribbon=el('ribbon');
 const timeline = el('timeline');
 let offsets=[], cursor=0, playing=false, frame=0, previous=0, wpm=0, request=0;
 const total=()=>offsets.length-1;
+const defaultWordsPerMinute = 125;
 let seek=null;
 const trackWidth=()=>offsets.at(-1)||0;
 let ribbonWidth = 0;
@@ -388,8 +389,9 @@ async function openFile(file){
    el('filename').hidden=false;
    el('choose').textContent=t('change');
    cursor=0;
-   if (!(el('minutes').valueAsNumber > 0)) el('minutes').value = el('minutes').defaultValue;
-   measure();sizeWindow();syncSpeed(false);paint();pause();showStatus('');el('play').focus();
+   measure();
+   el('minutes').value = total() / defaultWordsPerMinute;
+   sizeWindow();syncSpeed(false);paint();pause();showStatus('');el('play').focus();
  }catch(error){if(id===request)showStatus(error.name==='PasswordException'?'password':'failed');}
 }
 el('choose').onclick=()=>el('file').click();
