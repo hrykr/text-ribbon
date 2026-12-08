@@ -1,30 +1,52 @@
 import './style.css';
-import readerHtml from './reader.html?raw';
+import textRibbonHtml from './text-ribbon.html?raw';
+import { showDocument, highlightPassage } from './document-view.js';
 
-document.getElementById('app').innerHTML = readerHtml;
+document.getElementById('app').innerHTML = textRibbonHtml;
 
 const el=id=>document.getElementById(id);
-const track=el('track'), ticker=el('ticker');
+const track=el('track'), ribbon=el('ribbon');
+const timeline = el('timeline');
 let offsets=[], cursor=0, playing=false, frame=0, previous=0, wpm=0, request=0;
 const total=()=>offsets.length-1;
-for(const y of ['Top','Middle','Bottom']){
- for(const x of ['left','center','right'])el('position').add(new Option(y+' '+x));
-}
-el('position').selectedIndex=1;
-function position(){
- const [y,x]=el('position').value.split(' ');
- Object.assign(ticker.style,{top:y==='Bottom'?'auto':y==='Middle'?'50%':'0',bottom:y==='Bottom'?'0':'auto',
- left:x==='right'?'auto':x==='center'?'50%':'0',right:x==='right'?'0':'auto',
- transform:'translate('+(x==='center'?'-50%':'0')+', '+(y==='Middle'?'-50%':'0')+')'});
-}
 let seek=null;
 const trackWidth=()=>offsets.at(-1)||0;
+let ribbonWidth = 0;
+
+function wordAt(pixel) {
+  let low = 0, high = total() - 1;
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2);
+    if (offsets[mid] <= pixel) low = mid;
+    else high = mid - 1;
+  }
+  return low;
+}
+
+function syncDocument(pixel) {
+  if (total() <= 0) return;
+  highlightPassage(wordAt(pixel), wordAt(pixel + ribbonWidth / 2), wordAt(pixel + ribbonWidth - 0.01));
+}
+
+function playbackPixel() {
+  const matrix = new DOMMatrixReadOnly(getComputedStyle(track).transform);
+  return Math.max(0, Math.min(trackWidth(), -matrix.m41));
+}
+
+function followPlayback() {
+  syncDocument(playbackPixel());
+  updateTimeline(motion.currentTime / pacePlan.duration);
+  frame = requestAnimationFrame(followPlayback);
+}
+
 function sizeWindow(){
  const average=trackWidth()/total();
- ticker.style.width=Math.min(trackWidth(),average*Number(el('count').value))+'px';
+ ribbon.style.width=Math.min(trackWidth(),average*Number(el('count').value))+'px';
 }
-function paint(){
+function paint(phase){
  track.style.transform='translate3d('+(-cursor)+'px,0,0)';
+ syncDocument(cursor);
+ if(pacePlan)updateTimeline(phase ?? phaseAtCursor(pacePlan));
 }
 function pause(){
  freezePlayback();
@@ -35,12 +57,12 @@ function pause(){
 let separators=[], motion=null, pacePlan=null;
 function freezePlayback(){
  if(!motion)return;
- const matrix=new DOMMatrixReadOnly(getComputedStyle(track).transform);
- cursor=Math.max(0,Math.min(trackWidth(),-matrix.m41));
- paint();motion.cancel();motion=null;
+ cancelAnimationFrame(frame);
+ cursor=playbackPixel();
+ paint(motion.currentTime / pacePlan.duration);motion.cancel();motion=null;
 }
 function preparePace(){
- const end=trackWidth(), middle=ticker.getBoundingClientRect().width/2;
+ const end=trackWidth(), middle=ribbon.getBoundingClientRect().width/2;
  const speed=end*wpm/(60000*total());
  const points=new Set([0,end]);
  const cues=[];
@@ -88,6 +110,8 @@ function preparePace(){
  return {frames,pacePixels,paceTime,weights,cruiseWpm:wpm*paceTime.at(-1)/end};
 }
 function phaseAtCursor({pacePixels,paceTime,weights}){
+ if(cursor<=0)return 0;
+ if(cursor>=trackWidth())return 1;
  // Invert just the current segment's cubic to resume at the same pixel.
  let lo=0,hi=pacePixels.length-1;
  while(hi-lo>1){
@@ -105,20 +129,27 @@ function phaseAtCursor({pacePixels,paceTime,weights}){
  const phase=(paceTime[lo]+left*(paceTime[hi]-paceTime[lo]))/paceTime.at(-1);
  return phase;
 }
-function startPlayback(){
- const duration=60000*total()/wpm;
- const {frames}=pacePlan;
- const phase=phaseAtCursor(pacePlan);
- motion=track.animate(frames,{duration,fill:'both'});
- motion.currentTime=phase*duration; motion.onfinish=()=>{
-   cursor=trackWidth();paint();motion.cancel();motion=null;pause();
+function startPlayback(phase=phaseAtCursor(pacePlan)){
+ motion=pacePlan.animation;
+ motion.currentTime=phase*pacePlan.duration;
+ motion.play();
+ motion.onfinish=()=>{
+   cursor=trackWidth();paint(1);motion.cancel();motion=null;pause();
  };
+ frame=requestAnimationFrame(followPlayback);
 }
 function refreshPlayback(){
  if(total()<=0||!wpm)return;
  const resume=Boolean(motion);
  freezePlayback();
+ ribbonWidth=ribbon.getBoundingClientRect().width;
+ syncDocument(cursor);
  pacePlan=preparePace();
+ pacePlan.duration = 60000 * total() / wpm;
+ pacePlan.animation = new Animation(new KeyframeEffect(track, pacePlan.frames, {
+   duration: pacePlan.duration, fill: 'both'
+ }), document.timeline);
+ updateTimeline(phaseAtCursor(pacePlan));
  const average=Number(wpm.toPrecision(4));
  const cruise=Number(pacePlan.cruiseWpm.toPrecision(4));
  el('rate').textContent=el('dynamic').checked
@@ -126,6 +157,73 @@ function refreshPlayback(){
    : average+' words/min';
  if(resume)startPlayback();
 }
+
+function clockTime(seconds) {
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor(seconds / 60) % 60;
+  const pad = value => String(value).padStart(2, '0');
+  return (hours ? hours + ':' + pad(minutes) : minutes) + ':' + pad(seconds % 60);
+}
+
+function updateTimeline(phase) {
+  const fraction = Math.max(0, Math.min(1, phase));
+  const seconds = pacePlan.duration / 1000;
+  const elapsed = clockTime(Math.floor(fraction * seconds));
+  const remaining = '-' + clockTime(Math.ceil((1 - fraction) * seconds));
+  timeline.value = fraction * 100;
+  const elapsedLabel = el('elapsed'), remainingLabel = el('remaining');
+  if (elapsedLabel.textContent !== elapsed) elapsedLabel.textContent = elapsed;
+  if (remainingLabel.textContent !== remaining) remainingLabel.textContent = remaining;
+  const description = elapsed + ' elapsed, ' + remaining;
+  if (timeline.getAttribute('aria-valuetext') !== description) timeline.setAttribute('aria-valuetext', description);
+}
+
+function seekTimeline(fraction) {
+  const phase = Math.max(0, Math.min(1, fraction));
+  const resume = playing && phase < 1;
+  pause();
+  // Sample the same keyframes used for playback, including all dynamic-speed cues.
+  const animation = pacePlan.animation;
+  animation.currentTime = phase * pacePlan.duration;
+  cursor = phase === 1 ? trackWidth() : playbackPixel();
+  animation.cancel();
+  paint(phase);
+  if (resume) {
+    playing = true;
+    el('play').textContent = 'Pause';
+    startPlayback(phase);
+  } else {
+    el('play').textContent = phase === 1 ? 'Replay' : 'Play';
+  }
+}
+
+let resumeAfterDrag = false;
+timeline.onpointerdown = event => {
+  if (event.button !== 0) return;
+  resumeAfterDrag = playing;
+  timeline.setPointerCapture(event.pointerId);
+  pause();
+};
+timeline.onlostpointercapture = () => {
+  if (resumeAfterDrag && !playing && cursor < trackWidth()) toggle();
+  resumeAfterDrag = false;
+};
+timeline.oninput = () => seekTimeline(timeline.valueAsNumber / 100);
+
+function nudgeTimeline(direction) {
+  const step = Math.min(5000 / pacePlan.duration, 0.05);
+  seekTimeline(timeline.valueAsNumber / 100 + direction * step);
+}
+timeline.onkeydown = event => {
+  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+  event.preventDefault();
+  nudgeTimeline(event.key === 'ArrowRight' ? 1 : -1);
+};
+timeline.addEventListener('wheel', event => {
+  if (event.ctrlKey || !event.deltaY) return;
+  event.preventDefault();
+  nudgeTimeline(Math.sign(event.deltaY));
+}, { passive: false });
 
 function tick(now){
  if(seek){
@@ -141,13 +239,7 @@ function tick(now){
 
 function skip(direction){
  freezePlayback();
- let low=0,high=total();
- while(low<high){
-   const mid=Math.ceil((low+high)/2);
-   if(offsets[mid]<=cursor)low=mid;
-   else high=mid-1;
- }
- const origin=seek?.word??low;
+ const origin=seek?.word??(cursor>=trackWidth()?total():wordAt(cursor));
  const word=Math.max(0,Math.min(total()-1,origin+direction*Number(el('count').value)));
  if(seek?.word===word)return;
  seek={from:cursor,word,start:performance.now()};
@@ -179,11 +271,10 @@ window.addEventListener('resize',refreshPlayback);
 el('speed').oninput=()=>syncSpeed(true);
 el('minutes').oninput=()=>syncSpeed(false);
 el('minutes').onchange=()=>{if(!(Number(el('minutes').value)>0))el('minutes').value=total()/wpm;};
-el('position').onchange=position;
 el('count').onchange=()=>{el('count').value=Math.max(1,Math.min(100,Math.floor(+el('count').value)||1));sizeWindow();refreshPlayback();};
 el('play').onclick=toggle;
 document.addEventListener('keydown',e=>{
- if(ticker.hidden||e.ctrlKey||e.metaKey||e.altKey||e.target.matches('input,select'))return;
+ if(el('player').hidden||e.ctrlKey||e.metaKey||e.altKey||e.target.matches('input'))return;
  if(e.code==='Space'&&!e.target.matches('button')){e.preventDefault();if(!e.repeat)toggle();}
  if(['ArrowLeft','ArrowRight'].includes(e.key)){
    e.preventDefault();skip(e.key==='ArrowLeft'?-1:1);
@@ -244,16 +335,25 @@ async function openFile(file){
    else if(/\.txt$/i.test(file.name))parts=textParts(await file.text());
    else throw Error('Choose a TXT or PDF file.');
    if(id!==request)return;
+   const lines = parts.map(part => ({ ...part, text: part.text.trim().replace(/\s+/gu, ' ') }))
+     .filter(part => part.text.length);
+   if(!lines.length)throw Error('No readable text found. For scans, choose a PDF with selectable text.');
    const fragment=document.createDocumentFragment();
-   for(const part of parts){
-     const text=part.text.trim().replace(/\s+/gu,' ');
-     if(!text)continue;
-     const span=document.createElement('span');span.className=part.kind;if(part.paragraph)span.classList.add('paragraph');span.textContent=text+' ';fragment.append(span);
+   for(const part of lines){
+     const span=document.createElement('span');span.className=part.kind;if(part.paragraph)span.classList.add('paragraph');span.textContent=part.text+' ';fragment.append(span);
    }
-   if(!fragment.childNodes.length)throw Error('No readable text found. For scans, choose a PDF with selectable text.');
-   track.replaceChildren(fragment);ticker.hidden=false;el('reader').hidden=false;el('hint').hidden=true;
-   document.body.classList.add('reading');el('filename').textContent=file.name;cursor=0;
-   measure();sizeWindow();position();syncSpeed(false);paint();pause();el('message').textContent='';el('play').focus();
+   pause();
+   resumeAfterDrag=false;
+   pacePlan=null;
+   track.replaceChildren(fragment);el('player').hidden=false;el('reading-controls').hidden=false;el('hint').hidden=true;
+   showDocument(lines);
+   document.body.classList.add('reading');
+   el('filename').textContent=file.name;
+   el('filename').hidden=false;
+   el('choose').textContent='Change file';
+   cursor=0;
+   if (!(el('minutes').valueAsNumber > 0)) el('minutes').value = el('minutes').defaultValue;
+   measure();sizeWindow();syncSpeed(false);paint();pause();el('message').textContent='';el('play').focus();
  }catch(error){if(id===request)el('message').textContent=error.message;}
 }
 el('choose').onclick=()=>el('file').click();
